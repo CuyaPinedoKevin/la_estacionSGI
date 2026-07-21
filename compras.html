@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>La Estación - Compras y Abastecimiento</title>
+  <link rel="stylesheet" href="css/general.css">
+</head>
+<body>
+  <header>
+  </header>
+
+  <main class="grid-dos">
+    <section class="tarjeta">
+      <h3>Nueva Compra de Almacén</h3>
+      <p style="margin-bottom: 20px; font-size: 0.9rem;">Las compras ingresan en estado <strong>Borrador</strong>. Para sumar al inventario y registrar el Kardex, debes confirmar la recepción.</p>
+      
+      <form id="form-nueva-compra">
+        <div class="form-group">
+          <label for="proveedor">Proveedor</label>
+          <input type="text" id="proveedor" required placeholder="Ej. Distribuidora San Juan">
+        </div>
+
+        <h4 style="margin-top: 15px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Agregar Insumos</h4>
+        <div class="grid-dos" style="gap: 12px; margin-top: 10px;">
+          <div class="form-group">
+            <label for="select-recurso">Insumo</label>
+            <select id="select-recurso">
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="compra-cantidad">Cantidad</label>
+            <input type="number" id="compra-cantidad" min="1" step="any" placeholder="Ej. 10">
+          </div>
+          <div class="form-group">
+            <label for="compra-precio">Precio Unitario (S/)</label>
+            <input type="number" id="compra-precio" min="0.01" step="any" placeholder="Ej. 4.50">
+          </div>
+          <div class="form-group">
+            <label for="compra-vencimiento">Fecha Vencimiento (Lote)</label>
+            <input type="date" id="compra-vencimiento">
+          </div>
+        </div>
+
+        <button type="button" class="boton secundario" onclick="agregarItemALista()" style="margin-top: 10px;">Agregar Insumo</button>
+
+        <h4 style="margin-top: 20px;">Detalles de la Factura</h4>
+        <div class="table-container" style="margin-top: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Insumo</th>
+                <th>Cant.</th>
+                <th>P. Unit.</th>
+                <th>Vence</th>
+                <th>Subtotal</th>
+                <th>Quitar</th>
+              </tr>
+            </thead>
+            <tbody id="lista-compra-detalles">
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
+          <h4>Total Compra:</h4>
+          <h3 id="compra-total-vista" style="color: var(--primary);">S/ 0.00</h3>
+        </div>
+
+        <div id="mensaje-feedback" class="mensaje" style="display: none;"></div>
+        <button type="submit" class="boton" style="width: 100%; margin-top: 15px;">Guardar como Borrador</button>
+      </form>
+    </section>
+
+    <section class="tarjeta">
+      <h3>Historial de Órdenes de Compra</h3>
+      <p style="margin-bottom: 20px; font-size: 0.9rem;">Consulta de compras y confirmación/anulación de ingresos.</p>
+
+      <div id="historial-compras" style="display: grid; gap: 20px; max-height: 700px; overflow-y: auto; padding-right: 5px;">
+      </div>
+    </section>
+  </main>
+
+  <footer>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    let recursosCache = [];
+    let itemsCompra = [];
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const usuario = validarAcceso(["Administrador", "Almacenero"]);
+      if (!usuario) return;
+
+      await cargarRecursos();
+      await cargarHistorialCompras();
+    });
+
+    async function cargarRecursos() {
+      try {
+        recursosCache = await enviarPeticion(`${API_BASE}/api/recursos`);
+        const select = document.getElementById("select-recurso");
+        select.innerHTML = recursosCache.map(r => `
+          <option value="${r.id_recurso}">${r.nombre} (${r.unidad_medida})</option>
+        `).join("");
+      } catch (error) {
+        console.error("Error al obtener recursos:", error.message);
+      }
+    }
+
+    function agregarItemALista() {
+      const select = document.getElementById("select-recurso");
+      const recId = parseInt(select.value);
+      const cantidad = parseFloat(document.getElementById("compra-cantidad").value);
+      const precio = parseFloat(document.getElementById("compra-precio").value);
+      const vencimiento = document.getElementById("compra-vencimiento").value;
+
+      if (isNaN(cantidad) || cantidad <= 0 || isNaN(precio) || precio <= 0) {
+        alert("Por favor, introduce una cantidad y precio válidos.");
+        return;
+      }
+
+      const recurso = recursosCache.find(r => r.id_recurso === recId);
+      
+      if (itemsCompra.some(item => item.recurso_id === recId)) {
+        alert("Este recurso ya fue agregado a los detalles de la compra.");
+        return;
+      }
+
+      itemsCompra.push({
+        recurso_id: recId,
+        recurso_nombre: recurso.nombre,
+        unidad: recurso.unidad_medida,
+        cantidad,
+        precio_unitario: precio,
+        fecha_vencimiento: vencimiento || null
+      });
+
+      renderizarListaDetalles();
+      
+      document.getElementById("compra-cantidad").value = "";
+      document.getElementById("compra-precio").value = "";
+      document.getElementById("compra-vencimiento").value = "";
+    }
+
+    function quitarItem(recId) {
+      itemsCompra = itemsCompra.filter(item => item.recurso_id !== recId);
+      renderizarListaDetalles();
+    }
+
+    function renderizarListaDetalles() {
+      const tbody = document.getElementById("lista-compra-detalles");
+      let total = 0;
+
+      tbody.innerHTML = itemsCompra.map(item => {
+        const subtotal = item.cantidad * item.precio_unitario;
+        total += subtotal;
+        return `
+          <tr>
+            <td><strong>${item.recurso_nombre}</strong></td>
+            <td>${item.cantidad} ${item.unidad}</td>
+            <td>S/ ${item.precio_unitario.toFixed(2)}</td>
+            <td>${item.fecha_vencimiento || "-"}</td>
+            <td>S/ ${subtotal.toFixed(2)}</td>
+            <td><button type="button" onclick="quitarItem(${item.recurso_id})" class="boton danger" style="min-height:30px; font-size:0.75rem; padding: 4px 10px;">X</button></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("compra-total-vista").textContent = `S/ ${total.toFixed(2)}`;
+    }
+
+    document.getElementById("form-nueva-compra").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const proveedor = document.getElementById("proveedor").value;
+      const feedback = document.getElementById("mensaje-feedback");
+      feedback.style.display = "none";
+
+      if (itemsCompra.length === 0) {
+        alert("Debes agregar al menos un insumo para guardar la compra.");
+        return;
+      }
+
+      const total = itemsCompra.reduce((sum, item) => sum + (item.cantidad * item.precio_unitario), 0);
+
+      try {
+        await enviarPeticion(`${API_BASE}/api/compras`, {
+          method: "POST",
+          body: JSON.stringify({ proveedor, total, detalles: itemsCompra })
+        });
+
+        feedback.textContent = "Compra guardada en Borrador correctamente.";
+        feedback.className = "mensaje exito";
+        feedback.style.display = "flex";
+
+        // Reset
+        document.getElementById("form-nueva-compra").reset();
+        itemsCompra = [];
+        renderizarListaDetalles();
+        await cargarHistorialCompras();
+      } catch (error) {
+        feedback.textContent = error.message;
+        feedback.className = "mensaje error";
+        feedback.style.display = "flex";
+      }
+    });
+
+    async function cargarHistorialCompras() {
+      try {
+        const compras = await enviarPeticion(`${API_BASE}/api/compras`);
+        const contenedor = document.getElementById("historial-compras");
+
+        if (compras.length === 0) {
+          contenedor.innerHTML = `<p style="text-align: center; color: var(--text-secondary); padding: 20px;">No hay órdenes de compra registradas.</p>`;
+          return;
+        }
+
+        contenedor.innerHTML = compras.map(comp => {
+          let btnAcciones = "";
+          
+          if (comp.estado === "Borrador") {
+            btnAcciones = `<button onclick="confirmarCompra(${comp.id_compra})" class="boton" style="min-height:34px; font-size:0.8rem; padding: 6px 12px;">Confirmar Recepción</button>`;
+          } else if (comp.estado === "Confirmado") {
+            btnAcciones = `<button onclick="anularCompra(${comp.id_compra})" class="boton danger" style="min-height:34px; font-size:0.8rem; padding: 6px 12px;">Anular Compra (Rollback)</button>`;
+          }
+
+          const detallesHtml = comp.detalles.map(d => `
+            <div style="display:flex; justify-content:space-between; font-size:0.85rem; padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.03);">
+              <span>${d.recurso_nombre} x ${d.cantidad} ${d.unidad_medida}</span>
+              <span>S/ ${parseFloat(d.precio_unitario).toFixed(2)} c/u ${d.fecha_vencimiento ? `(Vence: ${d.fecha_vencimiento})` : ""}</span>
+            </div>
+          `).join("");
+
+          return `
+            <div class="tarjeta" style="background: rgba(255,255,255,0.01); border-color: rgba(255,255,255,0.05); padding: 15px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+                <strong>Orden #${comp.id_compra}</strong>
+                <span class="estado ${comp.estado}">${comp.estado}</span>
+              </div>
+              <p style="font-size:0.9rem; margin-bottom: 5px;"><strong>Proveedor:</strong> ${comp.proveedor}</p>
+              <p style="font-size:0.9rem; margin-bottom: 12px;"><strong>Total:</strong> <strong style="color:var(--primary);">S/ ${parseFloat(comp.total).toFixed(2)}</strong></p>
+              
+              <div style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 8px; margin-bottom: 15px;">
+                <h5 style="margin-bottom: 5px; color: var(--text-secondary);">Detalle:</h5>
+                ${detallesHtml}
+              </div>
+              <div style="display:flex; justify-content:flex-end;">
+                ${btnAcciones}
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (error) {
+        console.error("Error al cargar historial de compras:", error.message);
+      }
+    }
+
+    // 5. ACCIONES DE COMPRA
+    async function confirmarCompra(id) {
+      const usuario = obtenerUsuarioSesion();
+      try {
+        await enviarPeticion(`${API_BASE}/api/compras/${id}/confirmar`, {
+          method: "POST",
+          body: JSON.stringify({ id_usuario: usuario.id_usuario, sede_id: usuario.id_sede })
+        });
+        alert("Compra confirmada exitosamente. Se ha actualizado el Kardex y stock en almacén.");
+        await cargarHistorialCompras();
+      } catch (error) {
+        alert("Error al confirmar: " + error.message);
+      }
+    }
+
+    async function anularCompra(id) {
+      const usuario = obtenerUsuarioSesion();
+      if (!confirm("¿Estás seguro de que deseas anular esta compra? Esto revertirá el stock de los insumos y registrará un movimiento de Rollback en el Kardex.")) return;
+
+      try {
+        await enviarPeticion(`${API_BASE}/api/compras/${id}/anular`, {
+          method: "POST",
+          body: JSON.stringify({ id_usuario: usuario.id_usuario, sede_id: usuario.id_sede })
+        });
+        alert("Compra anulada exitosamente y stock revertido.");
+        await cargarHistorialCompras();
+      } catch (error) {
+        alert("Error al anular: " + error.message);
+      }
+    }
+  </script>
+</body>
+</html>

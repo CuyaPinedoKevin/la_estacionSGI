@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>La Estación - Auditoría de Kardex</title>
+  <link rel="stylesheet" href="css/general.css">
+</head>
+<body>
+  <header>
+    <!-- Se genera dinámicamente -->
+  </header>
+
+  <main>
+    <section class="tarjeta ancho-completo">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px;">
+        <div>
+          <h3>Historial General de Kardex (Salidas y Entradas)</h3>
+          <p style="font-size: 0.9rem;">Trazabilidad completa de cada movimiento de stock de ingredientes, insumos y empaques.</p>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <select id="filtro-movimiento" onchange="filtrarTabla()" style="width: auto;">
+            <option value="todos">Todos los movimientos</option>
+            <option value="Compra">Compras</option>
+            <option value="Pedido">Pedidos Delivery</option>
+            <option value="Merma">Mermas</option>
+            <option value="Rollback">Rollbacks (Anulaciones)</option>
+          </select>
+          <select id="filtro-sede" onchange="filtrarTabla()" style="width: auto;">
+            <option value="todas">Todas las sedes</option>
+            <option value="Sede Norte">Sede Norte</option>
+            <option value="Sede Sur">Sede Sur</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Fecha y Hora</th>
+              <th>Insumo</th>
+              <th>Movimiento</th>
+              <th>Cantidad</th>
+              <th>Saldo Anterior</th>
+              <th>Saldo Nuevo</th>
+              <th>Documento Origen</th>
+              <th>Sede</th>
+              <th>Operador</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-kardex-body">
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    let kardexCache = [];
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const usuario = validarAcceso(["Administrador", "Almacenero"]);
+      if (!usuario) return;
+
+      await cargarKardex();
+    });
+
+    async function cargarKardex() {
+      try {
+        kardexCache = await enviarPeticion(`${API_BASE}/api/kardex`);
+        renderizarTabla(kardexCache);
+      } catch (error) {
+        console.error("Error al obtener Kardex:", error.message);
+      }
+    }
+
+    function renderizarTabla(lista) {
+      const tbody = document.getElementById("tabla-kardex-body");
+      
+      if (lista.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px;">No hay registros de movimientos en el Kardex.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = lista.map(k => {
+        let movBadge = "";
+        let colorCantidad = "";
+        let signo = "";
+
+        if (k.tipo_movimiento === "Compra") {
+          movBadge = `<span class="estado Confirmado" style="font-size:0.75rem;">Compra</span>`;
+          colorCantidad = "color: var(--primary); font-weight: bold;";
+          signo = "+";
+        } else if (k.tipo_movimiento === "Pedido") {
+          movBadge = `<span class="estado En_preparacion" style="font-size:0.75rem;">Pedido</span>`;
+          colorCantidad = "color: var(--accent);";
+          signo = "";
+        } else if (k.tipo_movimiento === "Merma") {
+          movBadge = `<span class="estado Cancelado" style="font-size:0.75rem;">Merma</span>`;
+          colorCantidad = "color: var(--danger); font-weight: bold;";
+          signo = "";
+        } else if (k.tipo_movimiento === "Rollback") {
+          movBadge = `<span class="estado Cancelado" style="font-size:0.75rem; background:rgba(239, 68, 68, 0.15);">Rollback</span>`;
+          colorCantidad = "color: var(--danger);";
+          signo = "";
+        } else {
+          movBadge = `<span class="etiqueta" style="font-size:0.75rem;">${k.tipo_movimiento}</span>`;
+        }
+
+        return `
+          <tr>
+            <td>#${k.id_kardex}</td>
+            <td style="font-size:0.85rem;">${new Date(k.fecha).toLocaleString()}</td>
+            <td><strong>${k.recurso_nombre}</strong></td>
+            <td>${movBadge}</td>
+            <td style="${colorCantidad}">${signo}${k.cantidad} ${k.unidad_medida}</td>
+            <td>${k.saldo_anterior} ${k.unidad_medida}</td>
+            <td><strong>${k.saldo_nuevo} ${k.unidad_medida}</strong></td>
+            <td><code style="background:rgba(255,255,255,0.05); padding: 2px 6px; border-radius:4px;">${k.documento_origen}</code></td>
+            <td>${k.sede_id}</td>
+            <td>${k.usuario_nombre || "Sistema / Sync"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function filtrarTabla() {
+      const tipo = document.getElementById("filtro-movimiento").value;
+      const sede = document.getElementById("filtro-sede").value;
+
+      let filtrados = kardexCache;
+
+      if (tipo !== "todos") {
+        filtrados = filtrados.filter(k => k.tipo_movimiento === tipo);
+      }
+
+      if (sede !== "todas") {
+        filtrados = filtrados.filter(k => k.sede_id === sede);
+      }
+
+      renderizarTabla(filtrados);
+    }
+  </script>
+</body>
+</html>

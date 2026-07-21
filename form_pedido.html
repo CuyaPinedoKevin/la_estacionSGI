@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>La Estación - Formulario de Pedido</title>
+  <link rel="stylesheet" href="css/general.css">
+</head>
+<body>
+  <header>
+    <!-- Se genera dinámicamente -->
+  </header>
+
+  <main class="grid-dos">
+    <!-- REGISTRAR PEDIDO -->
+    <section class="tarjeta">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+        <h3>Registrar Pedido Delivery</h3>
+        <div id="estado-red-badge">
+          <span class="estado Confirmado" id="modo-red-texto">Modo Online</span>
+        </div>
+      </div>
+
+      <form id="form-pedido">
+        <div class="form-group">
+          <label for="cliente">Nombre del Cliente</label>
+          <input type="text" id="cliente" required placeholder="Ej. Carlos Mendoza">
+        </div>
+        <div class="form-group">
+          <label for="direccion">Dirección de Entrega</label>
+          <input type="text" id="direccion" required placeholder="Ej. Av. Larco 456, Miraflores">
+        </div>
+        <div class="form-group">
+          <label for="telefono">Teléfono de Contacto</label>
+          <input type="tel" id="telefono" required placeholder="Ej. 987654321">
+        </div>
+        <div class="form-group">
+          <label for="tipo_pago">Método de Pago</label>
+          <select id="tipo_pago" required>
+            <option value="Efectivo">Efectivo</option>
+            <option value="Tarjeta de Crédito">Tarjeta de Crédito</option>
+            <option value="Yape/Plin">Yape / Plin</option>
+          </select>
+        </div>
+
+        <h4 style="margin-top: 15px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Agregar Productos</h4>
+        <div class="grid-dos" style="gap: 12px; margin-top: 10px;">
+          <div class="form-group">
+            <label for="select-producto">Producto</label>
+            <select id="select-producto" onchange="actualizarPrecioUnitario()">
+              <!-- Cargado dinámicamente -->
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cantidad">Cantidad</label>
+            <input type="number" id="cantidad" min="1" value="1">
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
+          <span id="precio-unitario-vista" style="font-size:0.9rem; color:var(--text-secondary);">Precio unitario: S/ 0.00</span>
+          <button type="button" class="boton secundario" onclick="agregarProductoAListado()" style="min-height:36px; padding: 6px 14px;">Agregar</button>
+        </div>
+
+        <h4 style="margin-top: 20px;">Productos del Pedido</h4>
+        <div class="table-container" style="margin-top: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Cant.</th>
+                <th>P. Unit.</th>
+                <th>Subtotal</th>
+                <th>Quitar</th>
+              </tr>
+            </thead>
+            <tbody id="lista-pedido-detalles">
+              <!-- Cargados dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
+          <h4>Total Pedido:</h4>
+          <h3 id="pedido-total-vista" style="color: var(--primary);">S/ 0.00</h3>
+        </div>
+
+        <div id="mensaje-feedback" class="mensaje" style="display: none;"></div>
+        <button type="submit" class="boton" style="width: 100%; margin-top: 15px;">Registrar Pedido</button>
+      </form>
+    </section>
+
+    <!-- RESUMEN DE LA CARTA -->
+    <section class="tarjeta">
+      <h3>Lista de Precios</h3>
+      <p style="margin-bottom: 15px; font-size: 0.9rem;">Productos disponibles en la sede.</p>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Precio</th>
+              <th>Tipo</th>
+            </tr>
+          </thead>
+          <tbody id="carta-productos-body">
+            <!-- Cargado dinámicamente -->
+          </tbody>
+        </table>
+      </div>
+      
+      <div style="margin-top: 20px; background: rgba(255,255,255,0.02); padding: 15px; border-radius: 12px; border: 1px solid var(--border);">
+        <h4 style="color: var(--accent); margin-bottom: 8px;">ℹ️ Nota Operativa:</h4>
+        <p style="font-size: 0.85rem; color: var(--text-secondary);">Recuerda que en <strong>Modo Offline</strong>, las validaciones de stock se omiten de forma temporal y se resolverán al sincronizar los datos con el servidor PostgreSQL principal.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <!-- Se genera dinámicamente -->
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    let productosCache = [];
+    let itemsPedido = [];
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const usuario = validarAcceso(["Cajero", "Administrador"]);
+      if (!usuario) return;
+
+      actualizarIndicadorRed();
+      await cargarProductos();
+    });
+
+    function actualizarIndicadorRed() {
+      const isOffline = localStorage.getItem("offline_mode") === "true";
+      const badge = document.getElementById("modo-red-texto");
+      
+      if (isOffline) {
+        badge.textContent = "Modo Offline (SQLite)";
+        badge.className = "estado Cancelado";
+      } else {
+        badge.textContent = "Modo Online (PostgreSQL)";
+        badge.className = "estado Confirmado";
+      }
+    }
+
+    async function cargarProductos() {
+      try {
+        productosCache = await enviarPeticion(`${API_BASE}/api/productos`);
+        
+        // Cargar combos
+        const select = document.getElementById("select-producto");
+        select.innerHTML = productosCache.map(p => `
+          <option value="${p.id_producto}">${p.nombre} (S/ ${parseFloat(p.precio).toFixed(2)})</option>
+        `).join("");
+
+        actualizarPrecioUnitario();
+
+        // Cargar tabla resumen
+        const tbody = document.getElementById("carta-productos-body");
+        tbody.innerHTML = productosCache.map(p => `
+          <tr>
+            <td><strong>${p.nombre}</strong></td>
+            <td>S/ ${parseFloat(p.precio).toFixed(2)}</td>
+            <td><span class="etiqueta">${p.tipo}</span></td>
+          </tr>
+        `).join("");
+
+      } catch (error) {
+        console.error("Error al obtener productos:", error.message);
+      }
+    }
+
+    function actualizarPrecioUnitario() {
+      const select = document.getElementById("select-producto");
+      const prodId = parseInt(select.value);
+      const prod = productosCache.find(p => p.id_producto === prodId);
+      
+      if (prod) {
+        document.getElementById("precio-unitario-vista").textContent = `Precio unitario: S/ ${parseFloat(prod.precio).toFixed(2)}`;
+      }
+    }
+
+    function agregarProductoAListado() {
+      const select = document.getElementById("select-producto");
+      const prodId = parseInt(select.value);
+      const cantidad = parseInt(document.getElementById("cantidad").value);
+
+      if (isNaN(cantidad) || cantidad <= 0) {
+        alert("Por favor, introduce una cantidad válida.");
+        return;
+      }
+
+      const prod = productosCache.find(p => p.id_producto === prodId);
+
+      // Duplicado check
+      const existente = itemsPedido.find(item => item.producto_id === prodId);
+      if (existente) {
+        existente.cantidad += cantidad;
+      } else {
+        itemsPedido.push({
+          producto_id: prodId,
+          producto_nombre: prod.nombre,
+          cantidad,
+          precio_unitario: prod.precio
+        });
+      }
+
+      renderizarListaPedido();
+      document.getElementById("cantidad").value = "1";
+    }
+
+    function quitarItem(prodId) {
+      itemsPedido = itemsPedido.filter(item => item.producto_id !== prodId);
+      renderizarListaPedido();
+    }
+
+    function renderizarListaPedido() {
+      const tbody = document.getElementById("lista-pedido-detalles");
+      let total = 0;
+
+      tbody.innerHTML = itemsPedido.map(item => {
+        const subtotal = item.cantidad * item.precio_unitario;
+        total += subtotal;
+        return `
+          <tr>
+            <td><strong>${item.producto_nombre}</strong></td>
+            <td>${item.cantidad}</td>
+            <td>S/ ${parseFloat(item.precio_unitario).toFixed(2)}</td>
+            <td>S/ ${subtotal.toFixed(2)}</td>
+            <td><button type="button" onclick="quitarItem(${item.producto_id})" class="boton danger" style="min-height:30px; font-size:0.75rem; padding: 4px 10px;">X</button></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("pedido-total-vista").textContent = `S/ ${total.toFixed(2)}`;
+    }
+
+    document.getElementById("form-pedido").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feedback = document.getElementById("mensaje-feedback");
+      feedback.style.display = "none";
+
+      if (itemsPedido.length === 0) {
+        alert("Debes agregar al menos un producto para registrar el pedido.");
+        return;
+      }
+
+      const cliente = document.getElementById("cliente").value;
+      const direccion = document.getElementById("direccion").value;
+      const telefono = document.getElementById("telefono").value;
+      const tipo_pago = document.getElementById("tipo_pago").value;
+      const total = itemsPedido.reduce((sum, item) => sum + (item.cantidad * item.precio_unitario), 0);
+      
+      const usuario = obtenerUsuarioSesion();
+      const isOffline = localStorage.getItem("offline_mode") === "true";
+
+      const datosPedido = {
+        cliente,
+        direccion,
+        telefono,
+        tipo_pago,
+        total,
+        sede_id: usuario.id_sede,
+        detalles: itemsPedido
+      };
+
+      if (isOffline) {
+        // MODO OFFLINE: GUARDAR EN LA COLA DE SQLite (Simulada en LocalStorage)
+        const uuid = encolarPedidoOffline(datosPedido);
+        
+        feedback.innerHTML = `🏁 <strong>[MODO OFFLINE]</strong> Pedido registrado y encolado en SQLite local. UUID: <br><code style="font-size:0.8rem;">${uuid}</code>`;
+        feedback.className = "mensaje exito";
+        feedback.style.display = "flex";
+        feedback.style.borderColor = "var(--accent)";
+        feedback.style.background = "rgba(245, 158, 11, 0.08)";
+        feedback.style.color = "var(--accent)";
+
+        document.getElementById("form-pedido").reset();
+        itemsPedido = [];
+        renderizarListaPedido();
+      } else {
+        // MODO ONLINE: REGISTRAR EN POSTGRES
+        try {
+          await enviarPeticion(`${API_BASE}/api/pedidos`, {
+            method: "POST",
+            body: JSON.stringify(datosPedido)
+          });
+
+          feedback.textContent = "Pedido registrado en PostgreSQL correctamente.";
+          feedback.className = "mensaje exito";
+          feedback.style.display = "flex";
+
+          document.getElementById("form-pedido").reset();
+          itemsPedido = [];
+          renderizarListaPedido();
+        } catch (error) {
+          feedback.textContent = error.message;
+          feedback.className = "mensaje error";
+          feedback.style.display = "flex";
+        }
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>La Estación - Panel de Control</title>
+  <link rel="stylesheet" href="css/general.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <header>
+  </header>
+
+  <main>
+    <div id="alertas-sistema" class="ancho-completo" style="display: none; margin-bottom: 20px;">
+      <div class="tarjeta nota" style="border-left-color: var(--danger);">
+        <h3 style="color: var(--danger);">⚠️ Alertas Críticas del Sistema</h3>
+        <div id="lista-alertas" style="margin-top: 10px; display: grid; gap: 8px;"></div>
+      </div>
+    </div>
+
+    <section class="grid-tres ancho-completo" id="seccion-kpis" style="margin-bottom: 30px;">
+      <div class="tarjeta" style="text-align: center; border-left: 4px solid var(--primary);">
+        <p>Ventas Realizadas</p>
+        <h2 style="font-size: 2.2rem; margin: 10px 0; color: var(--primary);" id="kpi-ventas">S/ 0.00</h2>
+        <span class="etiqueta" id="kpi-pedidos-count">0 pedidos</span>
+      </div>
+      <div class="tarjeta" style="text-align: center; border-left: 4px solid var(--info);">
+        <p>Inversión en Compras</p>
+        <h2 style="font-size: 2.2rem; margin: 10px 0; color: var(--info);" id="kpi-compras">S/ 0.00</h2>
+        <span class="etiqueta" id="kpi-compras-count">0 facturas</span>
+      </div>
+      <div class="tarjeta" style="text-align: center; border-left: 4px solid var(--accent);">
+        <p>Insumos Críticos</p>
+        <h2 style="font-size: 2.2rem; margin: 10px 0; color: var(--accent);" id="kpi-criticos">0</h2>
+        <span class="etiqueta" id="kpi-mermas">0 mermas</span>
+      </div>
+    </section>
+
+    
+    <!-- ROL: ADMINISTRADOR -->
+    <section id="panel-admin" class="grid-dos ancho-completo" style="display: none;">
+      <div class="tarjeta">
+        <h3>Gráfico de Gestión del Negocio</h3>
+        <div style="height: 250px; margin-top: 20px; position: relative;">
+          <canvas id="grafico-negocio"></canvas>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <h3>Colaboradores en Sedes</h3>
+        <div class="table-container" style="margin-top: 15px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Correo</th>
+                <th>Rol</th>
+                <th>Sede</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-usuarios">
+              <!-- Cargado dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tarjeta ancho-completo">
+        <h3>Auditoría en Tiempo Real (MongoDB Logs)</h3>
+        <div class="table-container" style="margin-top: 15px; max-height: 250px; overflow-y: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Usuario</th>
+                <th>Rol</th>
+                <th>Acción</th>
+                <th>Detalles de Auditoría</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-logs">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-almacenero" class="ancho-completo" style="display: none; gap: 24px; display: grid;">
+      <div class="tarjeta">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+          <h3>Inventario de Insumos</h3>
+          <a href="compras.html" class="boton">+ Registrar Compra</a>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Insumo</th>
+                <th>Categoría</th>
+                <th>Unidad</th>
+                <th>Stock Min.</th>
+                <th>Stock Actual</th>
+                <th>Último Costo</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-inventario">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-cajero" class="grid-dos ancho-completo" style="display: none;">
+      <div class="tarjeta">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+          <h3>Pedidos de Delivery</h3>
+          <a href="form_pedido.html" class="boton">+ Registrar Pedido</a>
+        </div>
+        
+        <div style="background: rgba(255,255,255,0.03); padding: 15px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <h4 style="color: var(--accent);">🛠️ Operación de Contingencia (SQLite / Local)</h4>
+            <p style="font-size: 0.85rem; color: var(--text-secondary);">Simula caídas de red para registrar pedidos de delivery de forma local.</p>
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <button id="btn-toggle-offline" class="boton secundario" onclick="toggleModoOffline()">Simular Corte de Red</button>
+            <button id="btn-sync-offline" class="boton" onclick="sincronizarPedidosLocales()" style="display: none;">Sincronizar SQLite (0)</button>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Cod.</th>
+                <th>Cliente</th>
+                <th>Total</th>
+                <th>Sede</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-pedidos">
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tarjeta">
+        <h3>Carta de la Estación</h3>
+        <p style="margin-bottom: 15px;">Productos preparados (con receta) y bebidas directas.</p>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Precio</th>
+                <th>Tipo</th>
+                <th>Receta / Insumo</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-productos">
+              <!-- Cargado dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    let grafico = null;
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const usuario = validarAcceso();
+      if (!usuario) return;
+
+      document.getElementById("panel-admin").style.display = "none";
+      document.getElementById("panel-almacenero").style.display = "none";
+      document.getElementById("panel-cajero").style.display = "none";
+
+      await cargarAlertas();
+
+      await cargarKPIs();
+
+      if (usuario.tipo === "Administrador") {
+        document.getElementById("panel-admin").style.display = "grid";
+        await cargarUsuarios();
+        await cargarLogsAuditoria();
+        inicializarGrafico();
+      } else if (usuario.tipo === "Almacenero") {
+        document.getElementById("panel-almacenero").style.display = "grid";
+        await cargarInventario();
+      } else if (usuario.tipo === "Cajero") {
+        document.getElementById("panel-cajero").style.display = "grid";
+        actualizarBotonSync();
+        await cargarPedidos();
+        await cargarProductosCarta();
+      }
+    });
+
+    async function cargarKPIs() {
+      try {
+        const stats = await enviarPeticion(`${API_BASE}/api/dashboard/stats`);
+        document.getElementById("kpi-ventas").textContent = `S/ ${stats.ventas}`;
+        document.getElementById("kpi-pedidos-count").textContent = `${stats.cantidad_pedidos} pedidos`;
+        document.getElementById("kpi-compras").textContent = `S/ ${stats.compras}`;
+        document.getElementById("kpi-compras-count").textContent = `${stats.cantidad_compras} facturas`;
+        document.getElementById("kpi-criticos").textContent = stats.recursos_stock_bajo;
+        document.getElementById("kpi-mermas").textContent = `${stats.mermas_detectadas} mermas`;
+      } catch (error) {
+        console.error("Error al cargar KPIs:", error.message);
+      }
+    }
+
+    async function cargarAlertas() {
+      try {
+        const alertas = await enviarPeticion(`${API_BASE}/api/alertas`);
+        const alertasDiv = document.getElementById("alertas-sistema");
+        const listaAlertas = document.getElementById("lista-alertas");
+        
+        if (alertas.length > 0) {
+          alertasDiv.style.display = "block";
+          listaAlertas.innerHTML = alertas.map(al => `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: rgba(239, 68, 68, 0.08); border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.15);">
+              <div>
+                <strong style="color: var(--danger); font-size: 0.9rem;">[${al.prioridad.toUpperCase()}] ${al.mensaje}</strong>
+                <div style="font-size: 0.8rem; color: var(--text-secondary);">Stock actual: ${al.stock_actual} | Registrado: ${new Date(al.fecha).toLocaleString()}</div>
+              </div>
+              <button onclick="resolverAlerta(${al.id_alerta})" class="boton danger" style="min-height: 30px; padding: 4px 10px; font-size: 0.8rem;">Resolver</button>
+            </div>
+          `).join("");
+        } else {
+          alertasDiv.style.display = "none";
+        }
+      } catch (error) {
+        console.error("Error al obtener alertas:", error.message);
+      }
+    }
+
+    async function resolverAlerta(id) {
+      try {
+        await enviarPeticion(`${API_BASE}/api/alertas/${id}/resolver`, { method: "POST" });
+        await cargarAlertas();
+        await cargarKPIs();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    async function cargarUsuarios() {
+      try {
+        const usuarios = await enviarPeticion(`${API_BASE}/api/auth/usuarios`);
+        const tbody = document.getElementById("tabla-usuarios");
+        tbody.innerHTML = usuarios.map(us => `
+          <tr>
+            <td><strong>${us.nombre}</strong></td>
+            <td>${us.correo}</td>
+            <td><span class="estado Confirmado" style="font-size:0.75rem;">${us.tipo}</span></td>
+            <td>${us.id_sede}</td>
+          </tr>
+        `).join("");
+      } catch (error) {
+        console.error("Error al obtener usuarios:", error.message);
+      }
+    }
+
+    async function cargarLogsAuditoria() {
+      try {
+        const logs = await enviarPeticion(`${API_BASE}/api/logs`);
+        const tbody = document.getElementById("tabla-logs");
+        tbody.innerHTML = logs.map(lg => `
+          <tr>
+            <td style="font-size:0.8rem;">${new Date(lg.fecha).toLocaleString()}</td>
+            <td><strong>${lg.id_usuario || "Offline"}</strong></td>
+            <td><span class="etiqueta" style="font-size:0.7rem; padding: 2px 6px;">${lg.rol || "N/D"}</span></td>
+            <td><strong style="color: var(--primary); font-size:0.8rem;">${lg.accion}</strong></td>
+            <td style="font-size:0.8rem; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title='${JSON.stringify(lg.detalle)}'>
+              ${JSON.stringify(lg.detalle)}
+            </td>
+          </tr>
+        `).join("");
+      } catch (error) {
+        console.error("Error al obtener auditorías:", error.message);
+      }
+    }
+
+    async function cargarInventario() {
+      try {
+        const recursos = await enviarPeticion(`${API_BASE}/api/recursos`);
+        const tbody = document.getElementById("tabla-inventario");
+        tbody.innerHTML = recursos.map(rec => {
+          const esCritico = rec.stock_actual <= rec.stock_minimo;
+          const esAgotado = rec.stock_actual === 0;
+          
+          let estadoBadge = `<span class="estado Entregado" style="font-size: 0.75rem;">Normal</span>`;
+          if (esAgotado) {
+            estadoBadge = `<span class="estado Cancelado" style="font-size: 0.75rem;">Agotado</span>`;
+          } else if (esCritico) {
+            estadoBadge = `<span class="estado En_preparacion" style="font-size: 0.75rem;">Bajo Stock</span>`;
+          }
+
+          return `
+            <tr>
+              <td><strong>${rec.nombre}</strong></td>
+              <td>${rec.categoria}</td>
+              <td>${rec.unidad_medida}</td>
+              <td>${rec.stock_minimo}</td>
+              <td style="${esCritico ? 'color: var(--danger); font-weight: bold;' : ''}">${rec.stock_actual}</td>
+              <td>S/ ${parseFloat(rec.precio_compra).toFixed(2)}</td>
+              <td>${estadoBadge}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (error) {
+        console.error("Error al cargar inventario:", error.message);
+      }
+    }
+
+    async function cargarPedidos() {
+      try {
+        const pedidos = await enviarPeticion(`${API_BASE}/api/pedidos`);
+        const tbody = document.getElementById("tabla-pedidos");
+        
+        tbody.innerHTML = pedidos.map(ped => {
+          let btnAccion = "";
+          
+          if (ped.estado === "Registrado") {
+            btnAccion = `<button class="boton" onclick="cambiarEstadoPedido(${ped.id_pedido}, 'preparar')" style="min-height:30px; font-size:0.75rem; padding: 4px 10px;">Preparar</button>`;
+          } else if (ped.estado === "En preparación") {
+            btnAccion = `<button class="boton" onclick="cambiarEstadoPedido(${ped.id_pedido}, 'Listo para despacho')" style="min-height:30px; font-size:0.75rem; padding: 4px 10px; background:var(--info);">Listo</button>`;
+          } else if (ped.estado === "Listo para despacho") {
+            btnAccion = `<button class="boton" onclick="cambiarEstadoPedido(${ped.id_pedido}, 'En camino')" style="min-height:30px; font-size:0.75rem; padding: 4px 10px; background:var(--accent);">Enviar</button>`;
+          } else if (ped.estado === "En camino") {
+            btnAccion = `<button class="boton" onclick="cambiarEstadoPedido(${ped.id_pedido}, 'Entregado')" style="min-height:30px; font-size:0.75rem; padding: 4px 10px; background:var(--primary);">Entregar</button>`;
+          }
+
+          // Permitir cancelar si no está Entregado o Cancelado
+          if (ped.estado !== "Entregado" && ped.estado !== "Cancelado") {
+            btnAccion += ` <button class="boton danger" onclick="cancelarPedido(${ped.id_pedido})" style="min-height:30px; font-size:0.75rem; padding: 4px 10px; margin-left:5px;">X</button>`;
+          }
+
+          return `
+            <tr>
+              <td><strong>#${ped.id_pedido}</strong></td>
+              <td>${ped.cliente}</td>
+              <td>S/ ${parseFloat(ped.total).toFixed(2)}</td>
+              <td>${ped.sede_id}</td>
+              <td><span class="estado ${ped.estado.replace(/ /g, '_')}">${ped.estado}</span></td>
+              <td>${btnAccion || "-"}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (error) {
+        console.error("Error al cargar pedidos:", error.message);
+      }
+    }
+
+    async function cambiarEstadoPedido(id, endpointOrState) {
+      const usuario = obtenerUsuarioSesion();
+      try {
+        if (endpointOrState === "preparar") {
+          await enviarPeticion(`${API_BASE}/api/pedidos/${id}/preparar`, {
+            method: "POST",
+            body: JSON.stringify({ id_usuario: usuario.id_usuario, sede_id: usuario.id_sede })
+          });
+        } else {
+          await enviarPeticion(`${API_BASE}/api/pedidos/${id}/cambiar-estado`, {
+            method: "POST",
+            body: JSON.stringify({ estado: endpointOrState, id_usuario: usuario.id_usuario, sede_id: usuario.id_sede })
+          });
+        }
+        await cargarPedidos();
+        await cargarKPIs();
+        await cargarAlertas();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    async function cancelarPedido(id) {
+      const usuario = obtenerUsuarioSesion();
+      if (!confirm("¿Seguro que deseas cancelar el pedido #" + id + "?")) return;
+      
+      try {
+        const res = await enviarPeticion(`${API_BASE}/api/pedidos/${id}/cancelar`, {
+          method: "POST",
+          body: JSON.stringify({ id_usuario: usuario.id_usuario, sede_id: usuario.id_sede })
+        });
+        alert(res.mensaje);
+        await cargarPedidos();
+        await cargarKPIs();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    async function cargarProductosCarta() {
+      try {
+        const productos = await enviarPeticion(`${API_BASE}/api/productos`);
+        const recetas = await enviarPeticion(`${API_BASE}/api/recetas`);
+        const recursos = await enviarPeticion(`${API_BASE}/api/recursos`);
+        const tbody = document.getElementById("tabla-productos");
+
+        tbody.innerHTML = productos.map(prod => {
+          let recetaDetalle = "";
+          if (prod.tipo === "Directo") {
+            const rec = recursos.find(r => r.id_recurso === prod.recurso_directo_id);
+            recetaDetalle = rec ? `Descuenta stock de: <strong>${rec.nombre}</strong>` : "Insumo directo";
+          } else {
+            const ingrs = recetas.filter(r => r.producto_id === prod.id_producto);
+            recetaDetalle = ingrs.map(i => `${i.cantidad_necesaria} ${i.unidad_medida === 'gramo' ? 'g' : i.unidad_medida === 'mililitro' ? 'ml' : 'und'} ${i.recurso_nombre}`).join("<br>");
+          }
+
+          return `
+            <tr>
+              <td><strong>${prod.nombre}</strong></td>
+              <td>S/ ${parseFloat(prod.precio).toFixed(2)}</td>
+              <td><span class="etiqueta">${prod.tipo}</span></td>
+              <td style="font-size:0.85rem;">${recetaDetalle}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (error) {
+        console.error("Error al obtener carta:", error.message);
+      }
+    }
+
+    function toggleModoOffline() {
+      const btn = document.getElementById("btn-toggle-offline");
+      const isOffline = localStorage.getItem("offline_mode") === "true";
+      
+      if (isOffline) {
+        localStorage.setItem("offline_mode", "false");
+        btn.textContent = "Simular Corte de Red";
+        btn.className = "boton secundario";
+        alert("Modo Online Restablecido. Conexión restaurada.");
+        actualizarBotonSync();
+      } else {
+        localStorage.setItem("offline_mode", "true");
+        btn.textContent = "MODO OFFLINE ACTIVO";
+        btn.className = "boton danger";
+        alert("Simulación Offline Activada. Las ventas se guardarán localmente.");
+        actualizarBotonSync();
+      }
+    }
+
+    function actualizarBotonSync() {
+      const btnSync = document.getElementById("btn-sync-offline");
+      const queue = obtenerQueueOffline();
+      const isOffline = localStorage.getItem("offline_mode") === "true";
+
+      if (queue.length > 0 && !isOffline) {
+        btnSync.textContent = `Sincronizar SQLite (${queue.length})`;
+        btnSync.style.display = "inline-flex";
+      } else {
+        btnSync.style.display = "none";
+      }
+    }
+
+    async function sincronizarPedidosLocales() {
+      const queue = obtenerQueueOffline();
+      if (queue.length === 0) return;
+
+      try {
+        const res = await enviarPeticion(`${API_BASE}/api/sync`, {
+          method: "POST",
+          body: JSON.stringify({ operaciones: queue })
+        });
+
+        alert("Sincronización finalizada exitosamente.");
+        localStorage.setItem("sqlite_sync_queue", "[]");
+        actualizarBotonSync();
+        await cargarPedidos();
+        await cargarKPIs();
+        if (obtenerUsuarioSesion()?.tipo === "Administrador") {
+          await cargarLogsAuditoria();
+        }
+      } catch (error) {
+        alert("Error al sincronizar: " + error.message);
+      }
+    }
+
+    function inicializarGrafico() {
+      const ctx = document.getElementById("grafico-negocio").getContext("2d");
+      
+      setTimeout(() => {
+        const ventasVal = parseFloat(document.getElementById("kpi-ventas").textContent.replace("S/ ", "")) || 0;
+        const comprasVal = parseFloat(document.getElementById("kpi-compras").textContent.replace("S/ ", "")) || 0;
+        const mermasVal = parseInt(document.getElementById("kpi-mermas").textContent.replace(" mermas", "")) * 10 || 0; // Ponderado para el gráfico
+
+        if (grafico) grafico.destroy();
+
+        grafico = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['Ventas (S/)', 'Inversión en Compras (S/)', 'Mermas (Valor Ponderado)'],
+            datasets: [{
+              label: 'Indicadores Financieros SGI',
+              data: [ventasVal, comprasVal, mermasVal],
+              backgroundColor: ['#10b981', '#3b82f6', '#ef4444'],
+              borderColor: ['#059669', '#2563eb', '#dc2626'],
+              borderWidth: 1,
+              borderRadius: 8
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                labels: { color: '#9ca3af', font: { family: 'Outfit' } }
+              }
+            },
+            scales: {
+              y: {
+                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                ticks: { color: '#9ca3af' }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { color: '#9ca3af' }
+              }
+            }
+          }
+        });
+      }, 800);
+    }
+  </script>
+</body>
+</html>
